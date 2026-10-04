@@ -86,6 +86,7 @@ class PeakClient:
             headers={
                 "Content-Type": "application/json",
                 "X-API-Key": self.api_key,
+                "User-Agent": "scrapy-turnstile/0.2.1 (+https://github.com/CircuitSavage/scrapy-turnstile)",
             },
         )
         try:
