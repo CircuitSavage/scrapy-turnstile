@@ -10,13 +10,13 @@ HTTP layer (`PeakClient._post`) is monkeypatched to return
 
 `tests/test_middleware.py` covers the core logic end to end:
 
-- **(a) Detection** — `is_turnstile_challenge()` flags a Cloudflare
+- **(a) Detection**: `is_turnstile_challenge()` flags a Cloudflare
   "Just a moment" / `cf-turnstile` page and ignores a normal page;
   `extract_sitekey()` pulls the `data-sitekey`.
-- **(b) Correct Peak call** — the middleware POSTs a body with
+- **(b) Correct Peak call**: the middleware POSTs a body with
   `task_type == "turnstiletask"`, the extracted `sitekey`, and the request
   `url`. Proxy is omitted unless configured.
-- **(c) Token injection** — a retry `Request` is produced for the same URL,
+- **(c) Token injection**: a retry `Request` is produced for the same URL,
   method `POST`, with the token both on `request.meta["cf_turnstile_response"]`
   and as the `cf-turnstile-response` form field.
 - Pass-through: a real 200 page is returned untouched and Peak is not called;

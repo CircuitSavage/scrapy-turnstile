@@ -85,8 +85,7 @@ class TurnstileMiddleware:
             from scrapy.exceptions import NotConfigured  # type: ignore
 
             raise NotConfigured(
-                "PEAK_API_KEY is not set. Get a free key at https://peak.fo "
-                "."
+                "PEAK_API_KEY is not set. Get a free key at https://peak.fo"
             )
         return cls(
             api_key=api_key,
