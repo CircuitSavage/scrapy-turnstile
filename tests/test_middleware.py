@@ -96,7 +96,7 @@ class DetectionTests(unittest.TestCase):
 class PayloadTests(unittest.TestCase):
     def test_body_shape(self):
         payload = build_solve_payload(SITEKEY, TARGET_URL)
-        self.assertEqual(payload["task_type"], "turnstiletask")
+        self.assertEqual(payload["task_type"], "turnstiletaskproxyless")
         self.assertEqual(payload["sitekey"], SITEKEY)
         self.assertEqual(payload["url"], TARGET_URL)
         self.assertNotIn("proxy", payload)
@@ -104,6 +104,39 @@ class PayloadTests(unittest.TestCase):
     def test_proxy_included_when_set(self):
         payload = build_solve_payload(SITEKEY, TARGET_URL, proxy="http://p:1")
         self.assertEqual(payload["proxy"], "http://p:1")
+        self.assertEqual(payload["task_type"], "turnstiletask")
+
+    def test_explicit_turnstiletask_without_proxy_falls_back(self):
+        """Peak answers HTTP 400 to turnstiletask with no proxy."""
+        payload = build_solve_payload(
+            SITEKEY, TARGET_URL, task_type="turnstiletask"
+        )
+        self.assertEqual(payload["task_type"], "turnstiletaskproxyless")
+
+    def test_other_task_types_pass_through(self):
+        payload = build_solve_payload(
+            SITEKEY, TARGET_URL, proxy="http://p:1", task_type="cloudflare5stask"
+        )
+        self.assertEqual(payload["task_type"], "cloudflare5stask")
+
+    def test_client_proxy_selects_proxied_task(self):
+        client = PeakClient(api_key="pk_test", proxy="http://p:1")
+        with mock.patch.object(
+            PeakClient,
+            "_post",
+            return_value={"success": True, "data": {"token": TEST_TOKEN}},
+        ) as mock_post:
+            client.solve(SITEKEY, TARGET_URL)
+        sent = _parse_captured(mock_post)
+        self.assertEqual(sent["task_type"], "turnstiletask")
+        self.assertEqual(sent["proxy"], "http://p:1")
+
+    def test_sitekey_found_after_render_explicit(self):
+        html = (
+            "<script>turnstile.render('#w', {render: \"explicit\", "
+            "sitekey: \"%s\"})</script>" % SITEKEY
+        )
+        self.assertEqual(extract_sitekey(html), SITEKEY)
 
     def test_app_id_absent_by_default(self):
         payload = build_solve_payload(SITEKEY, TARGET_URL)
@@ -161,7 +194,7 @@ class MiddlewareFlowTests(unittest.TestCase):
             # (b) Peak was called with the correct body.
             self.assertTrue(mock_post.called)
             payload = _parse_captured(mock_post)
-            self.assertEqual(payload["task_type"], "turnstiletask")
+            self.assertEqual(payload["task_type"], "turnstiletaskproxyless")
             self.assertEqual(payload["sitekey"], SITEKEY)
             self.assertEqual(payload["url"], TARGET_URL)
 

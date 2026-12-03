@@ -50,8 +50,9 @@ def extract_sitekey(body_text: str) -> Optional[str]:
     match = _SITEKEY_ATTR.search(body_text)
     if match:
         return match.group(1).strip()
-    match = _SITEKEY_JS.search(body_text)
-    if match:
+    # Walk every hit: a page with `render: "explicit"` ahead of the real
+    # `sitekey: "0x..."` must not stop at the first one.
+    for match in _SITEKEY_JS.finditer(body_text):
         candidate = match.group(1).strip()
         # Turnstile sitekeys start with 0x; guard against matching unrelated
         # JS keys named "sitekey".

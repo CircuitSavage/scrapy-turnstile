@@ -14,7 +14,7 @@ HTTP layer (`PeakClient._post`) is monkeypatched to return
   "Just a moment" / `cf-turnstile` page and ignores a normal page;
   `extract_sitekey()` pulls the `data-sitekey`.
 - **(b) Correct Peak call**: the middleware POSTs a body with
-  `task_type == "turnstiletask"`, the extracted `sitekey`, and the request
+  `task_type == "turnstiletaskproxyless"` (no proxy set; `"turnstiletask"` with `PEAK_PROXY`), the extracted `sitekey`, and the request
   `url`. Proxy is omitted unless configured.
 - **(c) Token injection**: a retry `Request` is produced for the same URL,
   method `POST`, with the token both on `request.meta["cf_turnstile_response"]`

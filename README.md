@@ -74,11 +74,11 @@ A runnable spider is in [`examples/quotes_spider.py`](examples/quotes_spider.py)
 
 1. `process_response` inspects every response for Turnstile markers (`cf-turnstile`, the `challenges.cloudflare.com/turnstile` script, the "Just a moment" interstitial).
 2. On a match it extracts the `data-sitekey` and the request URL.
-3. It calls Peak: `POST https://api.peak.fo/solve` with `{"task_type": "turnstiletask", "sitekey": ..., "url": ...}` and header `X-API-Key`.
+3. It calls Peak: `POST https://api.peak.fo/solve` with `{"task_type": ..., "sitekey": ..., "url": ...}` and header `X-API-Key`. The `task_type` follows `PEAK_PROXY`: `turnstiletaskproxyless` when it is unset, `turnstiletask` when it is set. Both bill the same rate.
 4. It re-issues the original request with the returned token injected as the `cf-turnstile-response` form field, and also on `request.meta["cf_turnstile_response"]` for custom submits.
 5. A `meta` flag stops the retried request from being re-processed, so there are no loops.
 
-Peak also supports the Cloudflare 5s interstitial via `task_type: "cloudflare5stask"`.
+Peak also solves the Cloudflare 5s interstitial via `task_type: "cloudflare5stask"`, which needs a proxy. This middleware handles the Turnstile widget only.
 
 ## Settings
 
@@ -108,6 +108,7 @@ The middleware never raises into your spider. It writes to the `scrapy_turnstile
 
 - **`Disabled scrapy_turnstile.TurnstileMiddleware: PEAK_API_KEY is not set.`** Scrapy printed this at startup and dropped the middleware, so every challenge page reaches your callback untouched. Set `PEAK_API_KEY` in `settings.py` or in the spider's `custom_settings`. Keys start with `pk_`; the free one comes from the [dashboard](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=scrapy-turnstile).
 - **`Turnstile challenge detected on <url> but no sitekey found.`** The body carried a Cloudflare marker and no `data-sitekey`. Two causes. The page is the managed "Just a moment..." interstitial, which wants a `cf_clearance` cookie and has no widget sitekey in its HTML; [Turnstile token vs cookie](https://blog.peak.fo/cloudflare-turnstile-token-vs-cookie/) and [the Cloudflare 5-second challenge explained](https://blog.peak.fo/the-cloudflare-5-second-challenge-explained/) cover that check. Or the site builds the widget with `turnstile.render()` inside a script bundle that Scrapy never runs. [How to find a Cloudflare Turnstile sitekey](https://blog.peak.fo/how-to-find-a-cloudflare-turnstile-sitekey/) shows where sites hide the key; once you have it, call `PeakClient(api_key).solve(sitekey, url)` from your callback.
+- **`Peak failed to solve <url>: Missing required fields: sitekey, url, proxy`** You are on 0.2.2 or older with no `PEAK_PROXY`. Those versions sent `turnstiletask` on every call, and Peak's API takes that task only with a proxy. Run `pip install -U scrapy-turnstile`. From 0.2.3 a solve with no proxy sends `turnstiletaskproxyless`.
 - **`Peak failed to solve <url>: Peak request failed: ...`** The request never reached Peak. Check DNS, the firewall, and any `HTTPS_PROXY` variable in the environment, since `urllib` honours it.
 - **`Peak failed to solve <url>:` followed by Peak's own reason, or `Peak solve failed`.** Peak answered with `success: false`. Common causes: an empty balance, a sitekey that does not belong to the URL, or a `PEAK_PROXY` Peak could not connect through. Peak does not bill a failed solve. The [Cloudflare Turnstile error codes](https://blog.peak.fo/cloudflare-turnstile-error-codes/) post covers the widget-side codes (110200, 300030, 600010 and the rest).
 - **The log says `solving via Peak` and your callback still gets the challenge page.** The middleware retries by sending the token as a `POST` to the URL that returned the challenge. Many sites check the token at a different endpoint, such as the form's `action` or an XHR route. The token is also on `response.meta["cf_turnstile_response"]`, so build the real submit yourself with `scrapy.FormRequest`. A token is single-use and expires 300 seconds after Cloudflare issues it. [The cf-turnstile-response token explained](https://blog.peak.fo/the-cf-turnstile-response-token-explained/) covers the field.

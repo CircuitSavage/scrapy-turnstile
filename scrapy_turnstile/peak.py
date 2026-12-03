@@ -13,10 +13,24 @@ from typing import Optional
 
 DEFAULT_API_URL = "https://api.peak.fo/solve"
 
-# task_type sent to Peak for the Turnstile widget challenge.
+# task_type sent to Peak for the Turnstile widget when a proxy is supplied.
 TASK_TURNSTILE = "turnstiletask"
-# Peak also supports the 5s interstitial via this task_type.
+# task_type for the same widget with no proxy. Peak rejects TASK_TURNSTILE
+# without a proxy: HTTP 400 "Missing required fields: sitekey, url, proxy".
+TASK_TURNSTILE_PROXYLESS = "turnstiletaskproxyless"
+# Peak also supports the 5s interstitial via this task_type (proxy required).
 TASK_CLOUDFLARE_5S = "cloudflare5stask"
+
+
+def pick_task_type(proxy: Optional[str], task_type: Optional[str] = None) -> str:
+    """Return the Peak task for this call.
+
+    ``None`` follows the proxy. An explicit ``turnstiletask`` with no proxy
+    falls back to the proxyless task, since the API refuses that pairing.
+    """
+    if task_type is None or (task_type == TASK_TURNSTILE and not proxy):
+        return TASK_TURNSTILE if proxy else TASK_TURNSTILE_PROXYLESS
+    return task_type
 
 
 class PeakError(RuntimeError):
@@ -27,19 +41,20 @@ def build_solve_payload(
     sitekey: str,
     url: str,
     proxy: Optional[str] = None,
-    task_type: str = TASK_TURNSTILE,
+    task_type: Optional[str] = None,
     app_id: Optional[str] = None,
 ) -> dict:
     """Build the JSON body for POST https://api.peak.fo/solve.
 
-    ``proxy`` is omitted entirely when not provided, per the Peak contract.
+    ``proxy`` is omitted entirely when not provided, and the task follows it:
+    ``turnstiletask`` with a proxy, ``turnstiletaskproxyless`` without.
 
     ``app_id`` is optional. When set it is sent as ``appId`` so the owner of
     that app id earns Peak's developer revenue share on the solve. It never
     changes the solve result; when unset the payload is unchanged.
     """
     payload = {
-        "task_type": task_type,
+        "task_type": pick_task_type(proxy, task_type),
         "sitekey": sitekey,
         "url": url,
     }
@@ -86,7 +101,7 @@ class PeakClient:
             headers={
                 "Content-Type": "application/json",
                 "X-API-Key": self.api_key,
-                "User-Agent": "scrapy-turnstile/0.2.2 (+https://github.com/CircuitSavage/scrapy-turnstile)",
+                "User-Agent": "scrapy-turnstile/0.2.3 (+https://github.com/CircuitSavage/scrapy-turnstile)",
             },
         )
         try:
@@ -106,7 +121,7 @@ class PeakClient:
         sitekey: str,
         url: str,
         proxy: Optional[str] = None,
-        task_type: str = TASK_TURNSTILE,
+        task_type: Optional[str] = None,
     ) -> str:
         """Solve a Turnstile challenge and return the token string.
 
